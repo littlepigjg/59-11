@@ -3,8 +3,35 @@ const router = express.Router();
 const ModelParser = require('../models/ModelParser');
 const DataGenerator = require('../generator/DataGenerator');
 const DataConverter = require('../utils/converter');
+const { tracker: lineageTracker } = require('./lineage');
 
 const modelParser = new ModelParser();
+
+function _getTemplateName(model) {
+  return model?.name || model?.label || 'custom';
+}
+
+function _recordLineage(model, data, seed, count, options = {}) {
+  try {
+    const batch = lineageTracker.createBatch({
+      templateName: _getTemplateName(model),
+      model: model,
+      seed: seed,
+      count: count,
+      generatedBy: options.generatedBy || 'api',
+      metadata: options.metadata || {}
+    });
+
+    if (batch && data && Array.isArray(data) && data.length > 0) {
+      lineageTracker.addRecords(batch.id, data, options.startIndex || 0);
+    }
+
+    return batch;
+  } catch (e) {
+    console.warn('血缘记录失败:', e.message);
+    return null;
+  }
+}
 
 router.post('/parse', (req, res) => {
   try {
@@ -29,12 +56,21 @@ router.post('/generate', (req, res) => {
     const generator = new DataGenerator(seed);
     const data = generator.generate(parsedModel, count);
 
+    const lineageBatch = _recordLineage(parsedModel, data, generator.getSeed(), count, {
+      generatedBy: 'api/generate',
+      metadata: { endpoint: '/generate' }
+    });
+
     res.json({
       success: true,
       data: {
         total: count,
         seed: generator.getSeed(),
-        data: data
+        data: data,
+        lineage: lineageBatch ? {
+          batchId: lineageBatch.id,
+          generationNumber: lineageBatch.generationNumber
+        } : null
       }
     });
   } catch (error) {
@@ -55,9 +91,26 @@ router.post('/generate/skip', (req, res) => {
       total: total || 1000
     });
 
+    const lineageBatch = _recordLineage(parsedModel, result.data, result.seed, result.data.length, {
+      generatedBy: 'api/generate/skip',
+      startIndex: skip,
+      metadata: { 
+        endpoint: '/generate/skip',
+        skip: skip,
+        limit: limit,
+        total: result.total
+      }
+    });
+
     res.json({
       success: true,
-      data: result
+      data: {
+        ...result,
+        lineage: lineageBatch ? {
+          batchId: lineageBatch.id,
+          generationNumber: lineageBatch.generationNumber
+        } : null
+      }
     });
   } catch (error) {
     res.status(400).json({
@@ -77,9 +130,27 @@ router.post('/generate/page', (req, res) => {
       total: total || 1000
     });
 
+    const skip = (page - 1) * pageSize;
+    const lineageBatch = _recordLineage(parsedModel, result.data, result.seed, result.data.length, {
+      generatedBy: 'api/generate/page',
+      startIndex: skip,
+      metadata: { 
+        endpoint: '/generate/page',
+        page: page,
+        pageSize: pageSize,
+        total: result.total
+      }
+    });
+
     res.json({
       success: true,
-      data: result
+      data: {
+        ...result,
+        lineage: lineageBatch ? {
+          batchId: lineageBatch.id,
+          generationNumber: lineageBatch.generationNumber
+        } : null
+      }
     });
   } catch (error) {
     res.status(400).json({

@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const apiRoutes = require('./routes/api');
+const lineageRoutes = require('./routes/lineage');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -13,6 +14,7 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(express.static(path.join(__dirname, '../public')));
 
 app.use('/api', apiRoutes);
+app.use('/api/lineage', lineageRoutes);
 
 app.get('/api', (req, res) => {
   res.json({
@@ -25,7 +27,12 @@ app.get('/api', (req, res) => {
       'POST /api/export/json': '导出JSON',
       'POST /api/export/csv': '导出CSV',
       'GET /api/types': '获取支持的类型和格式',
-      'GET /api/templates': '获取预设模板'
+      'GET /api/templates': '获取预设模板',
+      'GET /api/lineage/stats': '获取血缘追踪统计',
+      'GET /api/lineage/batches': '查询生成批次列表',
+      'GET /api/lineage/batches/:batchId': '获取批次详情',
+      'GET /api/lineage/batches/:batchId/records': '获取批次数据记录',
+      'POST /api/lineage/trace': '数据溯源查询'
     }
   });
 });
